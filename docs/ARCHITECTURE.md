@@ -1,0 +1,15 @@
+# Architecture and data
+
+## Components
+Cargo workspace: crates/core (pure Rust domain engine, scoring, seeded selection, review schedule, tests); crates/web (Leptos CSR WASM, web-sys timing/storage); crates/sync (optional Rust Worker); data/ (versioned curated JSON); migrations/ (D1); docs/. Trunk builds static dist/ for Pages. Keep browser APIs outside core. Use serde schemas and explicit migrations.
+
+## Persistence
+IndexedDB stores profiles, immutable session/attempt events, adjudication revisions, derived review state and pending sync outbox. Export JSON with schema version and CSV projections; import validates schema, deduplicates UUIDs and never silently overwrites. Browser storage can be cleared; encourage backups. No analytics trackers. Local data is private to browser profile, not encrypted against local device access.
+
+Session: UUID, profile UUID, protocol version, conditions, start/end UTC, mode, seed, status. Round: UUID, session UUID, order, tier, pool. Attempt: UUID, round UUID, item/sense/version/prompt IDs, exact displayed prompt and cues, exposure count, timestamps/durations, input events, interruption flags, raw answer, initial score, status. Review state is derived from events; adjudications append with reason/version. Keep wall clock separate from monotonic timings. Events are append-only at application level except explicit user deletion. Data exports include all raw observations and schema metadata.
+
+## Sync (phase 2)
+Public Pages app works without auth. Private owner-only sync via same-site custom domains and Cloudflare Access protecting API; validate signed Access JWT on Worker (issuer, audience, expiry, JWKS signature), use stable subject as owner key, never trust client owner ID. Restrict CORS to app origin, validate Origin on mutations, enforce payload size/schema, rate limits and parameterized SQL. D1 uniqueness on owner/event UUID; idempotent batched upload, cursor-based download, server receipt timestamp. Concurrent events merge by UUID; reject conflicting payload under same UUID. Derived state rebuilt deterministically; flag concurrent exposures. User controls opt-in sync, export and deletion; deletion semantics include outbox and other devices. No public endpoint for personal data. No secrets in WASM or repository. Review retention/backups and deletion before enabling sync. Cross-device history requires sync or manual export/import; static hosting alone does not provide it.
+
+## Delivery
+GitHub Actions: cargo fmt/check/test/clippy for core; WASM build using pinned toolchain/Trunk; browser tests for timing, keyboard, storage, import and responsive layout. Deploy verified dist to Pages using scoped credentials stored as secrets or Pages Git integration with equivalent build script. Worker separately deployed with Wrangler and D1 migrations; configure Access and custom domains before accepting private records. Deployment configuration and version compatibility must be verified against Cloudflare when implementing. No account access assumed.
